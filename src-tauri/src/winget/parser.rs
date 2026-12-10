@@ -593,12 +593,29 @@ pub fn classify_failure(result: &RunOutput) -> &'static str {
         .map(|p| re(p))
         .collect()
     });
+    // winget refuses to touch a user-scope package (typically a portable one)
+    // from an elevated process. Checked before ADMIN: the uninstall variant
+    // mentions 관리자 too, but restarting as admin is the opposite of the fix.
+    static USER_SCOPE: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+        [
+            r"사용자 범위에 설치된 패키지에서는 관리자 컨텍스트",
+            r"관리자 권한으로 실행할 때는 user scope용으로 설치된 패키지",
+            r"(?i)user[- ]scope.{0,80}admin(?:istrator)?\s+(?:context|privileges?|rights)",
+            r"(?i)admin(?:istrator)?\s+(?:context|privileges?|rights).{0,80}user[- ]scope",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    });
     static HASH_VERIFIED: LazyLock<Regex> =
         LazyLock::new(|| re(r"해시를 확인했습니다|(?i:installer hash verified)"));
     static LOOSE_HASH: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)hash|해시"));
 
     if matches_any(&HASH, &output) {
         return "hash";
+    }
+    if matches_any(&USER_SCOPE, &output) {
+        return "user-scope";
     }
     if matches_any(&ADMIN, &output) {
         return "requires-admin";
@@ -1003,6 +1020,23 @@ Zed           ZedIndustries.Zed 0.232.3 1.1.5 winget
             classify_failure(&failed("설치 기술이 현재 설치된 버전과 다릅니다.")),
             "install-tech"
         );
+        assert_eq!(
+            classify_failure(&failed(
+                "업데이트 시작: Kubernetes CLI\n사용자 범위에 설치된 패키지에서는 관리자 컨텍스트에서 요청한 작업을 수행할 수 없습니다."
+            )),
+            "user-scope"
+        );
+        assert_eq!(
+            classify_failure(&failed("관리자 권한으로 실행할 때는 user scope용으로 설치된 패키지를 제거할 수 없습니다.")),
+            "user-scope"
+        );
+        assert_eq!(
+            classify_failure(&failed(
+                "The requested operation cannot be performed on a user-scope package in an administrator context."
+            )),
+            "user-scope"
+        );
+        assert_eq!(classify_failure(&failed("Error 1730 must be an Administrator")), "requires-admin");
         assert_eq!(classify_failure(&failed("something odd")), "generic");
         assert_eq!(classify_failure(&RunOutput { ok: true, code: Some(0), stdout: "", stderr: "" }), "");
     }

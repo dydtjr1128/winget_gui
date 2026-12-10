@@ -90,3 +90,18 @@ test('translates UI labels and interpolates counts', async () => {
     'winget reported 12, but the table shows 10.'
   );
 });
+
+test('explains user-scope failures with the package id in both locales', async () => {
+  const { createTranslator } = await loadI18n();
+
+  for (const locale of ['ko', 'en']) {
+    const { t } = createTranslator(locale);
+    for (const key of ['failure.kind.user-scope', 'failure.summary.user-scope']) {
+      assert.notEqual(t(key, { count: 1 }), key, `${locale}: ${key}`);
+    }
+    const advice = t('failure.advice.user-scope', { id: 'Kubernetes.kubectl' });
+    assert.match(advice, /winget upgrade --id Kubernetes\.kubectl -e/);
+    assert.match(advice, /--scope machine/);
+    assert.doesNotMatch(advice, /\{id\}/);
+  }
+});
