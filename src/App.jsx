@@ -154,8 +154,8 @@ function failureKindLabel(kind, t) {
   return t(`failure.kind.${kind || 'generic'}`);
 }
 
-function failureAdviceFor(kind, t) {
-  return t(`failure.advice.${kind || 'generic'}`);
+function failureAdviceFor(kind, t, params) {
+  return t(`failure.advice.${kind || 'generic'}`, params);
 }
 
 function failureLabelFor(item, t) {
@@ -199,7 +199,7 @@ function failureAdviceForItem(item, t) {
     return t('failure.advice.force-install');
   }
 
-  return failureAdviceFor(failureKindFor(item), t);
+  return failureAdviceFor(failureKindFor(item), t, { id: item.id });
 }
 
 function statusTextFor(item, t) {
@@ -602,7 +602,9 @@ export default function App() {
       item.lastAction !== 'uninstall' &&
       item.lastAction !== 'reinstall' &&
       item.lastAction !== 'force-install' &&
-      failureKindFor(item) !== 'install-tech'
+      failureKindFor(item) !== 'install-tech' &&
+      // winget rejects user-scope packages from this elevated app every time.
+      failureKindFor(item) !== 'user-scope'
   );
   // Upgrades winget could not match to the installed copy (not-found, even
   // after the by-name retry) can be rescued with `winget install --force`,
